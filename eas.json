@@ -1,0 +1,1 @@
+{"build":{"preview":{"distribution":"internal","ios":{"simulator":false}},"production":{"autoIncrement":true,"ios":{"simulator":false}}},"cli":{"appVersionSource":"remote","version":">= 16.0.0"},"submit":{"production":{}}}
