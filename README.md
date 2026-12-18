@@ -18,7 +18,7 @@ DebForge 是一個 Expo / React Native 行動工具，用來建立 Dopamine/root
 
 ## 相容性與注意事項
 
-目前可讀取 gzip 或未壓縮 tar 的 `.deb`。使用 xz、zstd、bzip2 等其他壓縮方式的套件會被拒絕，不會嘗試重寫。建置上限為單一檔案及輸入總量各 96 MB。
+目前可讀取 gzip、lzma、zstd 或未壓縮 tar 的 `.deb`（含舊 Cydia 時代常見的 `data.tar.lzma`）。使用 xz、bzip2 等其他壓縮方式的套件會被拒絕，不會嘗試重寫。建置上限為單一檔案及輸入總量各 96 MB。
 
 匯入套件時 DebForge 會把 payload 路徑轉到 `var/jb/` 前綴，但不會轉換 Mach-O 二進位、函式庫相依、install name、絕對路徑或 maintainer scripts。因此，修改 Architecture 或路徑不等於把 rootful tweak 自動移植成可運作的 rootless 套件；請在 Dopamine 裝置上自行檢查及測試。
 

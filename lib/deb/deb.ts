@@ -10,15 +10,15 @@ export type ParsedDeb = {
 };
 
 function memberName(name: string): string {
-  return name.replace(/\/$/, "");
+  return name.replace(/^\.\//, "").replace(/\/$/, "");
 }
 
 function getTarName(name: string, kind: "control" | "data"): string {
-  const match = name.match(new RegExp(`^${kind}\\.tar(?:\\.(gz|xz|zst|bz2))?$`));
-  if (!match) throw new Error(`.deb 缺少有效的 ${kind}.tar 成員。`);
-  if (match[1] && match[1] !== "gz") {
-    const format = match[1].toUpperCase();
-    throw new Error(`${kind}.tar 使用 ${format} 壓縮；目前版本支援 gzip 或未壓縮 tar。`);
+  const match = name.match(new RegExp(`^${kind}\\.tar(?:\\.(gz|xz|zst|bz2|lzma))?$`));
+  if (!match) throw new Error(`.deb 缺少有效的 ${kind}.tar 成員（實際成員名稱：${name}）。`);
+  if (match[1] === "xz" || match[1] === "bz2") {
+    const format = match[1] === "xz" ? "xz" : "bzip2";
+    throw new Error(`${kind}.tar 使用 ${format} 壓縮；目前版本支援 gzip、lzma、zstd 或未壓縮 tar。`);
   }
   return name;
 }
@@ -31,7 +31,10 @@ export function parseDeb(bytes: Uint8Array): ParsedDeb {
   }
   const control = members.find((member) => member.name.startsWith("control.tar"));
   const data = members.find((member) => member.name.startsWith("data.tar"));
-  if (!control || !data) throw new Error(".deb 缺少 control.tar 或 data.tar 成員。");
+  if (!control || !data) {
+    const found = members.map((member) => member.name).join("、") || "（無）";
+    throw new Error(`.deb 缺少 control.tar 或 data.tar 成員；實際成員：${found}。`);
+  }
   const controlMemberName = getTarName(control.name, "control");
   const dataMemberName = getTarName(data.name, "data");
   const controlEntries = unpackTarMember(control.data, controlMemberName);

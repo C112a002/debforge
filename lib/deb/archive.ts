@@ -1,3 +1,5 @@
+import { decompress as zstdDecompress } from "fzstd";
+import lzmaDecoder from "./lzma-decoder";
 import { gzip, ungzip } from "pako";
 
 export type TarEntry = {
@@ -180,11 +182,27 @@ export function unpackTarMember(bytes: Uint8Array, memberName: string): TarEntry
       throw new Error(`${memberName} 的 gzip/tar 封存損壞或格式不支援。`);
     }
   }
-  if (bytes.length >= 6 && bytes[0] === 0xfd && bytes[1] === 0x37 && bytes[2] === 0x7a) {
-    throw new Error(`${memberName} 使用 xz 壓縮；目前版本只支援 gzip 或未壓縮 tar。`);
-  }
   if (bytes.length >= 4 && bytes[0] === 0x28 && bytes[1] === 0xb5 && bytes[2] === 0x2f && bytes[3] === 0xfd) {
-    throw new Error(`${memberName} 使用 zstd 壓縮；目前版本只支援 gzip 或未壓縮 tar。`);
+    try {
+      return parseTar(zstdDecompress(bytes));
+    } catch {
+      throw new Error(`${memberName} 的 zstd/tar 封存損壞或格式不支援。`);
+    }
+  }
+  if (memberName.endsWith(".lzma")) {
+    try {
+      const decoded = lzmaDecoder.LZMA.decompress(Array.from(bytes));
+      const tarBytes = typeof decoded === "string" ? encodeUtf8(decoded) : Uint8Array.from(decoded);
+      return parseTar(tarBytes);
+    } catch {
+      throw new Error(`${memberName} 的 lzma/tar 封存損壞或格式不支援。`);
+    }
+  }
+  if (bytes.length >= 6 && bytes[0] === 0xfd && bytes[1] === 0x37 && bytes[2] === 0x7a) {
+    throw new Error(`${memberName} 使用 xz 壓縮；目前版本支援 gzip、lzma、zstd 或未壓縮 tar。`);
+  }
+  if (bytes.length >= 3 && bytes[0] === 0x42 && bytes[1] === 0x5a && bytes[2] === 0x68) {
+    throw new Error(`${memberName} 使用 bzip2 壓縮；目前版本支援 gzip、lzma、zstd 或未壓縮 tar。`);
   }
   return parseTar(bytes);
 }

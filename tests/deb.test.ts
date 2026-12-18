@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ensureRootlessPayload, parseAr, parseTar, buildTar, TarEntry } from "../lib/deb/archive";
+import { buildAr, ensureRootlessPayload, packTarGzip, parseAr, parseTar, buildTar, TarEntry } from "../lib/deb/archive";
 import { buildDeb, parseDeb } from "../lib/deb/deb";
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -27,6 +27,49 @@ describe("Debian package round-trip", () => {
     expect(parsed.fields.Rootless).toBe("yes");
     expect(parsed.payloadEntries[0].name).toBe("var/jb/Library/Example/sample.txt");
     expect(decode(parsed.payloadEntries[0].data)).toBe("hello");
+  });
+
+  it("reads a .deb whose payload is data.tar.lzma (legacy Cydia format)", () => {
+    const controlTar = packTarGzip([
+      { name: "control", data: text("Package: com.example.lzma\nVersion: 1.0\nArchitecture: iphoneos-arm64\n"), mode: 0o644, typeFlag: "0" },
+    ]);
+    // LZMA-Alone compressed tar containing var/jb/Library/Example/lzma.txt ("lzma payload").
+    const dataTarLzma = Uint8Array.from(
+      Buffer.from(
+        "XQAAgAD//////////wA7GEqnJZxZsj9tF26L2D+/CU2H+lxSk9oNtc6bH1hWokRK+dSR4aNOOxDn8iO4FhD6mvX+/6HRYVe3B53n58u/3tbN5PMAwUx+azDf1psedTeU/TaZlHDN03RXzQby7ohtWN9VZoCm4/ZfctVQHA+mGxH2GAo9w12KgVHaf///hS/AAA==",
+        "base64",
+      ),
+    );
+    const deb = buildAr([
+      { name: "debian-binary", data: text("2.0\n") },
+      { name: "control.tar.gz", data: controlTar },
+      { name: "data.tar.lzma", data: dataTarLzma },
+    ]);
+    const parsed = parseDeb(deb);
+    expect(parsed.dataMemberName).toBe("data.tar.lzma");
+    expect(parsed.fields.Package).toBe("com.example.lzma");
+    expect(decode(parsed.payloadEntries[0].data)).toBe("lzma payload");
+  });
+
+  it("reads a .deb whose payload is data.tar.zst", () => {
+    const controlTar = packTarGzip([
+      { name: "control", data: text("Package: com.example.zstd\nVersion: 1.0\nArchitecture: iphoneos-arm64\n"), mode: 0o644, typeFlag: "0" },
+    ]);
+    const dataTarZst = Uint8Array.from(
+      Buffer.from(
+        "KLUv/QRYPQMAkkQQFpBZBwQLWWzAUt+K21RTssB35DWz1jJrEwa3mdUu/snbTrlJAaXgnP8/Qun/s18Dq13UgjVk36CQl5VBqDqUdwkNAIEF8JBgAoBOAKAgwQQAyDAG+APioXD4WQyAY+UyCBQ8AbaPf0k=",
+        "base64",
+      ),
+    );
+    const deb = buildAr([
+      { name: "debian-binary", data: text("2.0\n") },
+      { name: "control.tar.gz", data: controlTar },
+      { name: "data.tar.zst", data: dataTarZst },
+    ]);
+    const parsed = parseDeb(deb);
+    expect(parsed.dataMemberName).toBe("data.tar.zst");
+    expect(parsed.payloadEntries[0].name).toBe("var/jb/Library/Example/zstd.txt");
+    expect(decode(parsed.payloadEntries[0].data)).toBe("zstd payload");
   });
 
   it("adds the /var/jb installation prefix exactly once", () => {
